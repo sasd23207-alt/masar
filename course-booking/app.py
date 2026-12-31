@@ -61,7 +61,7 @@ class H(BaseHTTPRequestHandler):
                 r=[dict(x) for x in c.execute(f"SELECT *,{ACTIVE} n FROM courses ORDER BY id DESC")]
                 if not a:
                     for x in r:x["full"]=bool(x["seats"] and x["n"]>=x["seats"]);del x["n"],x["seats"]
-                return self.send(200,{"admin":a,"courses":r})
+                return self.send(200,{"admin":a,"setupRequired":not bool(c.execute("SELECT 1 FROM admin WHERE id=1").fetchone()),"courses":r})
             if p=="/api/bookings" and self.admin(c):
                 return self.send(200,[dict(x) for x in c.execute("SELECT b.*,c.name course FROM bookings b JOIN courses c ON c.id=b.cid ORDER BY b.id DESC")])
             self.send(403,{"error":"غير مصرح"})
