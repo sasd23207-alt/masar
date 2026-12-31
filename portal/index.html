@@ -1,0 +1,23 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بوابة التسجيل الأكاديمي</title>
+<style>:root{--i:#17302a;--g:#56722d;--l:#d9e0d2;--b:#fff}body{margin:0;font:16px/1.7 "Noto Naskh Arabic",Tahoma,sans-serif;color:var(--i);background:var(--b)}
+header{background:var(--i);color:#fff;padding:14px 5%}main{padding:16px 5%;max-width:1000px;margin:auto}input,button{font:inherit;padding:7px 12px;border:1px solid var(--l);border-radius:4px;margin:3px}
+button{background:var(--g);color:#fff;cursor:pointer}button:disabled{background:#999}.w{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l);padding:8px;text-align:right}
+meter{width:80px}#msg{position:sticky;top:0;background:var(--l);padding:0 5%}</style>
+<header>بوابة التسجيل الأكاديمي، كلية العلوم، جامعة الزيتونة (نسخة تجريبية غير معتمدة)</header><div id="msg" role="status"></div><main id="m"></main>
+<script>
+const $=id=>document.getElementById(id),E=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let D,q='';
+async function api(p,b){const r=await fetch(p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function act(p,b,ok){try{await api(p,b);$('msg').textContent=ok}catch(e){$('msg').textContent=e.message}load()}
+async function load(){try{D=await api('/api/me');draw()}catch{$('m').innerHTML='<h2>تسجيل الدخول</h2><input id="n" placeholder="الرقم الجامعي"><input id="p" type="password" placeholder="كلمة المرور"><button onclick="act(\'/api/login\',{uni_no:$(\'n\').value,password:$(\'p\').value},\'أهلًا بك\')">دخول</button>'}}
+const table=(h,r)=>`<div class="w"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.join('')||'<tr><td>لا توجد بيانات بعد</td></tr>'}</table></div>`;
+function form(p,f,label){return `<p>${f.map(([k,t])=>`<input data-f="${k}" placeholder="${t}" ${k=='password'?'type="password"':''}>`).join('')}<button onclick="send(this,'${p}')">${label}</button></p>`}
+function send(b,p){const d={};b.parentNode.querySelectorAll('input').forEach(i=>d[i.dataset.f]=i.value);act(p,d,'تم الحفظ')}
+function list(){$('st').innerHTML=table(['الرقم','الاسم','القسم','السنة','المقررات المسجلة','الوحدات'],D.students.filter(s=>(s.name+s.uni_no).includes(q)).map(s=>`<tr><td>${E(s.uni_no)}<td>${E(s.name)}<td>${E(s.dept)}<td>${s.year}<td>${s.courses.map(c=>E(c.title+' ('+c.grp+')')).join('<br>')||'لم يسجل بعد'}<td>${s.courses.reduce((a,c)=>a+c.units,0)}`))}
+function draw(){const u=D.user,a=u.role=='admin',S=D.sections,used=S.filter(s=>D.mine.includes(s.id));
+const secs=table(['المقرر','المجموعة','المدرس','الموعد','المقاعد',''],S.map(s=>{const full=s.taken>=s.capacity,m=D.mine.includes(s.id);return `<tr><td>${E(s.title)} (${s.units} وحدات)<td>${E(s.grp)}<td>${E(s.teacher)}<td>${E(s.day+' '+s.start+'-'+s.end)}<td><meter max="${s.capacity}" value="${s.taken}"></meter> ${s.taken}/${s.capacity}<td>${a?(full?'مكتملة':''):m?`<button onclick="act('/api/drop',{sid:${s.id}},'ألغي التسجيل')">إلغاء</button>`:`<button ${full||!D.open?'disabled':''} onclick="act('/api/register',{sid:${s.id}},'تم تسجيل المقرر بنجاح')">${full?'اكتملت المقاعد':'تسجيل'}</button>`}`}));
+if(!a){$('m').innerHTML=`<h2>${E(u.name)}، ${E(u.uni_no)}</h2><p>${E(u.dept)}، السنة ${u.year}. سجلت ${used.length} من ${u.max_courses} مقررات، و${used.reduce((x,s)=>x+s.units,0)} من ${u.max_units} وحدة.</p>${secs}`;return}
+const seats=S.reduce((x,s)=>x+s.capacity,0),tk=S.reduce((x,s)=>x+s.taken,0);
+$('m').innerHTML=`<h2>لوحة الإشراف</h2><p>الطلاب ${D.students.length}، سجل منهم ${D.students.filter(s=>s.courses.length).length}. المقاعد المحجوزة ${tk} من ${seats}.</p><button onclick="act('/api/admin/open',{open:${!D.open}},'تم التغيير')">${D.open?'إغلاق التسجيل':'فتح التسجيل'}</button> <a href="/api/export">تنزيل كشف الطلاب (يفتح في Excel)</a><h3>الطلاب</h3><input placeholder="ابحث بالاسم أو الرقم" oninput="q=this.value;list()"><div id="st"></div><h3>المقررات والمجموعات</h3>${secs}<h3>إضافة مجموعة</h3>${form('/api/admin/section',[['code','رمز المقرر'],['title','اسم المقرر'],['grp','المجموعة'],['teacher','المدرس'],['dept','القسم'],['year','السنة'],['units','الوحدات'],['capacity','السعة'],['day','اليوم'],['start','من 09:00'],['end','إلى 11:00']],'إضافة المجموعة')}<h3>إضافة طالب</h3>${form('/api/admin/student',[['uni_no','الرقم الجامعي'],['name','الاسم'],['dept','القسم'],['year','السنة'],['password','كلمة المرور']],'إضافة الطالب')}`;list()}
+load()
+</script>
