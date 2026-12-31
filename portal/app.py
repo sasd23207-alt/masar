@@ -77,6 +77,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"index.html"),"rb").read(),"text/html")
         c=db()
         try:
+            if path=="/api/setup-status":
+                exists=c.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone()
+                return self.send(200,{"needed":not exists and bool(os.environ.get("ADMIN_SETUP_TOKEN"))})
             u=self.user(c)
             if not u: return self.send(401,{"error":"سجّل الدخول"})
             if path=="/api/me":
@@ -97,6 +100,18 @@ class H(BaseHTTPRequestHandler):
         try:
             if self.headers.get("Content-Type")!="application/json": raise Err("طلب غير صالح")
             d=json.loads(self.rfile.read(min(int(self.headers.get("Content-Length",0)),10000)))
+            if path=="/api/setup-admin":
+                expected=os.environ.get("ADMIN_SETUP_TOKEN","")
+                if not expected or not secrets.compare_digest(str(d.get("token","")),expected): raise Err("رمز الإعداد غير صحيح")
+                c.execute("BEGIN IMMEDIATE")
+                if c.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone():
+                    c.execute("ROLLBACK");raise Err("حساب المدير موجود بالفعل")
+                pw=str(d.get("password",""))
+                if len(pw)<8:
+                    c.execute("ROLLBACK");raise Err("كلمة المرور 8 أحرف على الأقل")
+                add_user(c,"admin","مدير النظام","admin",pw)
+                c.execute("COMMIT")
+                return self.send(201,{"ok":1})
             if path=="/api/login":
                 no=str(d["uni_no"]);n,t=fails.get(no,(0,0))
                 if n>=5 and time.time()-t<300: raise Err("محاولات كثيرة، انتظر 5 دقائق")
