@@ -1,5 +1,6 @@
 import sqlite3,json,hashlib,secrets,os,sys,time,csv,io
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
+from urllib.parse import urlsplit
 DB=os.environ.get("DB","portal.db")
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,uni_no TEXT UNIQUE NOT NULL,name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN('admin','student')),
@@ -71,30 +72,32 @@ class H(BaseHTTPRequestHandler):
         t=dict(p.strip().split("=",1) for p in self.headers.get("Cookie","").split(";") if "=" in p).get("s")
         return c.execute("SELECT u.* FROM users u JOIN sessions x ON x.uid=u.id WHERE x.token=? AND x.exp>?",(t,time.time())).fetchone()
     def do_GET(self):
-        if self.path=="/":
+        path=urlsplit(self.path).path
+        if path=="/":
             return self.send(200,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"index.html"),"rb").read(),"text/html")
         c=db()
         try:
             u=self.user(c)
             if not u: return self.send(401,{"error":"سجّل الدخول"})
-            if self.path=="/api/me":
+            if path=="/api/me":
                 adm=u["role"]=="admin"
                 secs=rows(c,SEC) if adm else rows(c,SEC+" WHERE dept=? AND year=?",u["dept"],u["year"])
                 return self.send(200,{"user":{k:u[k] for k in("name","uni_no","role","dept","year","max_courses","max_units")},"sections":secs,
                   "mine":[r[0] for r in c.execute("SELECT sid FROM enroll WHERE uid=?",(u["id"],))],
                   "open":c.execute("SELECT v FROM settings WHERE k='open'").fetchone()[0]=="1","students":students(c) if adm else []})
-            if self.path=="/api/export" and u["role"]=="admin":
+            if path=="/api/export" and u["role"]=="admin":
                 f=io.StringIO();w=csv.writer(f);w.writerow(["الرقم","الاسم","القسم","السنة","المقررات"])
                 for s in students(c): w.writerow([safe(x) for x in (s["uni_no"],s["name"],s["dept"],s["year"]," | ".join(f'{m["title"]} ({m["grp"]})' for m in s["courses"]))])
                 return self.send(200,f.getvalue().encode("utf-8-sig"),"text/csv",{"Content-Disposition":"attachment; filename=students.csv"})
             self.send(404,{"error":"غير موجود"})
         finally: c.close()
     def do_POST(self):
+        path=urlsplit(self.path).path
         c=db()
         try:
             if self.headers.get("Content-Type")!="application/json": raise Err("طلب غير صالح")
             d=json.loads(self.rfile.read(min(int(self.headers.get("Content-Length",0)),10000)))
-            if self.path=="/api/login":
+            if path=="/api/login":
                 no=str(d["uni_no"]);n,t=fails.get(no,(0,0))
                 if n>=5 and time.time()-t<300: raise Err("محاولات كثيرة، انتظر 5 دقائق")
                 u=c.execute("SELECT * FROM users WHERE uni_no=?",(no,)).fetchone()
@@ -105,7 +108,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200,{"ok":1},extra={"Set-Cookie":f"s={tok}; HttpOnly; SameSite=Strict; Path=/"+("; Secure" if os.environ.get("HTTPS") else "")})
             u=self.user(c)
             if not u: return self.send(401,{"error":"سجّل الدخول"})
-            p,adm=self.path,u["role"]=="admin"
+            p,adm=path,u["role"]=="admin"
             if p=="/api/register" and not adm: register(c,u["id"],int(d["sid"]))
             elif p=="/api/drop" and not adm:
                 n=c.execute("DELETE FROM enroll WHERE uid=? AND sid=? AND (SELECT v FROM settings WHERE k='open')='1'",(u["id"],int(d["sid"]))).rowcount
