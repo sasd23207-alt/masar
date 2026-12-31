@@ -9,9 +9,6 @@ def db():
     c=sqlite3.connect(DB,timeout=30,isolation_level=None);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
 def init():
     c=db();c.execute("PRAGMA journal_mode=WAL");c.executescript(S)
-    admin_pw=os.environ.get("ADMIN_PASSWORD","")
-    if admin_pw and not c.execute("SELECT 1 FROM admin WHERE id=1").fetchone():
-        c.execute("INSERT INTO admin VALUES(1,?)",(hp(admin_pw),))
     c.close()
 def hp(p,s=None):
     s=s or secrets.token_hex(16);return s+"$"+hashlib.pbkdf2_hmac("sha256",p.encode(),s.encode(),200000).hex()
@@ -77,6 +74,19 @@ class H(BaseHTTPRequestHandler):
             if n>(23_000_000 if a else 5000):raise Err("الملف كبير جدًا")
             d=json.loads(self.rfile.read(n))
             if p=="/api/book":book(c,d)
+            elif p=="/api/setup":
+                if c.execute("SELECT 1 FROM admin WHERE id=1").fetchone():raise Err("تم إنشاء حساب المدير بالفعل")
+                pw=str(d.get("password",""))
+                if len(pw)<8:raise Err("كلمة المرور يجب ألا تقل عن 8 أحرف")
+                c.execute("BEGIN IMMEDIATE")
+                try:
+                    if c.execute("SELECT 1 FROM admin WHERE id=1").fetchone():raise Err("تم إنشاء حساب المدير بالفعل")
+                    c.execute("INSERT INTO admin VALUES(1,?)",(hp(pw),))
+                    c.execute("COMMIT")
+                except BaseException:
+                    c.execute("ROLLBACK");raise
+                t=secrets.token_urlsafe(32);c.execute("INSERT INTO sess VALUES(?,?)",(t,time.time()+28800))
+                return self.send(200,{},extra={"Set-Cookie":f"s={t}; HttpOnly; SameSite=Strict; Path=/; Secure"})
             elif p=="/api/login":
                 fails[:]=[t for t in fails if time.time()-t<300]
                 if len(fails)>=8:raise Err("محاولات كثيرة، انتظر 5 دقائق")
