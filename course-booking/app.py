@@ -91,7 +91,7 @@ class H(BaseHTTPRequestHandler):
                 if not name:raise Err("اكتب اسم المادة")
                 if link and not link.startswith(("https://","http://")):raise Err("الرابط يبدأ بـ https://")
                 v=[name,d.get("descr",""),save(d.get("image"),TYPES),save(d.get("file"),DOCS),link,int(bool(d["available"])),max(0,int(d.get("seats") or 0))]
-                if d.get("id"):c.execute("UPDATE courses SET name=?,descr=?,link=?,available=?,seats=? WHERE id=?",v[:2]+v[4:]+[d["id"]])
+                if d.get("id"):c.execute("UPDATE courses SET name=?,descr=?,image=COALESCE(?,image),file=COALESCE(?,file),link=?,available=?,seats=? WHERE id=?",v+[d["id"]])
                 else:c.execute("INSERT INTO courses(name,descr,image,file,link,available,seats) VALUES(?,?,?,?,?,?,?)",v)
             elif p=="/api/delete":
                 if c.execute("SELECT 1 FROM bookings WHERE cid=?",(d["id"],)).fetchone():raise Err("المادة فيها حجوزات، اجعلها غير متاحة بدل حذفها")
