@@ -1,6 +1,6 @@
 import sqlite3,json,hashlib,secrets,os,sys,time,base64
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
-D=os.path.dirname(os.path.abspath(__file__));DB=os.environ.get("DB",D+"/masar.db");UP=D+"/uploads";os.makedirs(UP,exist_ok=True)
+D=os.path.dirname(os.path.abspath(__file__));DB=os.environ.get("DB",D+"/masar.db");UP=os.environ.get("UPLOAD_DIR",D+"/uploads");os.makedirs(UP,exist_ok=True)
 S="""CREATE TABLE IF NOT EXISTS admin(id INTEGER PRIMARY KEY CHECK(id=1),pw TEXT);
 CREATE TABLE IF NOT EXISTS sess(t TEXT PRIMARY KEY,exp REAL);
 CREATE TABLE IF NOT EXISTS courses(id INTEGER PRIMARY KEY,name TEXT NOT NULL,descr TEXT,image TEXT,file TEXT,link TEXT,available INTEGER,seats INTEGER DEFAULT 0);
